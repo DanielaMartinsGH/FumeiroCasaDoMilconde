@@ -602,12 +602,12 @@ Entrada do utilizador: ${texto || "(sem texto, ver imagem)"}`;
     else msg.innerHTML=`<span style="color:var(--warn)">Não percebi o que registar.${nota?" "+esc(nota):""} Tenta dizer se é uma compra, uma venda ou um lote.</span>`;
   }catch(e){
     const c=e&&e.code;
-    const t = c==="not_granted"||c==="sampling_disabled" ? "A IA não está autorizada para esta conta (confirma que o teu email está na lista de membros)."
+    const t = c==="not_granted"||c==="sampling_disabled" ? "A IA recusou o pedido desta conta."
       : c==="rate_limited" ? "Muitos pedidos seguidos. Espera um pouco e tenta outra vez."
       : c==="image_rejected" ? "Não consegui ler essa imagem. Experimenta outra foto (JPG ou PNG)."
       : c==="invalid_json" ? "A resposta veio incompleta. Carrega em Interpretar outra vez."
       : "Não foi possível interpretar agora. Verifica a ligação à internet e tenta outra vez.";
-    msg.innerHTML=`<span style="color:var(--bad)">${t}</span>`;
+    msg.innerHTML=`<span style="color:var(--bad)">${t}</span>${e&&e.message?`<div class="small muted">Detalhe técnico${e.estado?" ("+e.estado+")":""}: ${esc(e.message)}</div>`:""}`;
   }finally{ iaBusy=false; const g=$("#ia-go"); if(g) g.disabled=false; syncMicUI(); }
 }
 const validId = id => id && prodById(String(id)) ? String(id) : "";
@@ -1103,7 +1103,8 @@ async function iaCall(prompt, opts={}){
   const {data,error}=await sb.functions.invoke("ia",{body:{prompt,imagens}});
   if(error){
     const st=error.context && error.context.status;
-    throw {code: st===429?"rate_limited": (st===401||st===403)?"not_granted": st===413?"image_rejected":"upstream_error", message:error.message};
+    let info=""; try{ const j=await error.context.json(); info=[j.erro||j.message||j.msg, j.detalhe].filter(Boolean).join(" · "); }catch(x){ info=error.message||""; }
+    throw {code: st===429?"rate_limited": (st===401||st===403)?"not_granted": st===413?"image_rejected":"upstream_error", message:info, estado:st};
   }
   if(!data || !data.texto) throw {code:"empty_completion"};
   return data.texto;
